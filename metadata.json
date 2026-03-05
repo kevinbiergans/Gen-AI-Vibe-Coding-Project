@@ -1,6 +1,6 @@
 {
   "name": "Furnish Forward",
-  "description": "A platform for tenants to schedule furniture removal by uploading photos. The app uses AI to categorize items and helps the operations team plan efficient pickup routes.",
+  "description": "A platform for tenants to schedule furniture removal by uploading photos. Includes an AI-powered operations dashboard and a comprehensive technical roadmap for production transition.",
   "requestFramePermissions": [
     "camera",
     "geolocation"

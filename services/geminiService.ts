@@ -17,39 +17,32 @@ const fileToGenerativePart = async (file: File) => {
   };
 };
 
-export const classifyFurniture = async (images: File[], notes: string): Promise<AIClassification[]> => {
-    if (!process.env.API_KEY) {
-        throw new Error("API_KEY environment variable not set");
+export const classifyWebsiteProject = async (images: File[], notes: string): Promise<AIClassification[]> => {
+    if (!process.env.GEMINI_API_KEY) {
+        throw new Error("GEMINI_API_KEY environment variable not set");
     }
 
-    const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
-    const systemInstruction = `You are an expert furniture classification assistant for 'Furnish Forward', a furniture resale and donation service. Your primary goal is to assess if furniture is in a resalable condition. Your task is to analyze an image of furniture and classify it according to a strict taxonomy and a new, stricter quality standard. You must return your response *only* in JSON format, adhering to the provided schema.
+    const systemInstruction = `You are an expert website development consultant for 'WebCraft Intern', a platform where student interns build websites for clients. Your task is to analyze images (which could be design inspiration, sketches, or existing site screenshots) and project notes to classify the website request. You must return your response *only* in JSON format, adhering to the provided schema.
 
-    Use the following strict condition hints:
-    - 'New': Item appears to be in its original packaging or has tags and shows no signs of use.
-    - 'Like-new': Item is in perfect condition with no visible scratches, stains, or signs of wear. Resalable.
-    - 'Good (minor flaws)': Item has very minor, hard-to-see flaws, like a tiny scratch or slight fading. Potentially resalable.
-    - 'Fair (visible wear)': Item has noticeable wear, such as visible scratches, stains, or pilling. Not suitable for resale, but may be donatable.
-    - 'Poor (damaged)': Item is broken, heavily stained, torn, or otherwise damaged. Not suitable for resale or donation.
-    - 'Unknown': The condition cannot be determined from the image and notes.
-
-    Only items marked 'New' or 'Like-new' are considered prime for resale. Be critical in your assessment.
+    Use the following complexity hints:
+    - 'Simple': Basic landing page or single-page site with minimal interactivity.
+    - 'Moderate': Multi-page site, basic CMS, contact forms, or simple e-commerce.
+    - 'Complex': Advanced e-commerce, user authentication, complex integrations, or custom logic.
+    - 'Enterprise': Large-scale application, high security requirements, complex data models.
 
     Here are the primary categories to use:
-    - Couch
-    - Chair
-    - Loveseat
-    - Tables (coffee tables, dining tables, etc.)
-    - Storage (dressers, bookshelves, cabinets, etc.)
-    - Beds (bed frames, headboards, etc.)
-    - Decor & Lighting (mirrors, lamps, etc.)
-    - Office (office chairs, desks, filing cabinets)
-    - Outdoor (patio sets, outdoor chairs/tables)`;
+    - Landing Page
+    - E-commerce
+    - Portfolio
+    - Blog
+    - Custom Web App
+    - Other`;
 
     const classificationPromises = images.map(async (image) => {
         const imagePart = await fileToGenerativePart(image);
-        const prompt = `Please analyze the attached image and classify the furniture. Additional notes from the user may provide context: "${notes || 'No notes provided.'}"`;
+        const prompt = `Please analyze the attached image and classify the website project requirement. Additional notes from the user may provide context: "${notes || 'No notes provided.'}"`;
 
         try {
             const response = await ai.models.generateContent({
@@ -61,35 +54,34 @@ export const classifyFurniture = async (images: File[], notes: string): Promise<
                     responseSchema: {
                         type: Type.OBJECT,
                         properties: {
-                            category: { type: Type.STRING, description: 'High-level category. e.g., "Couch", "Chair", "Loveseat", "Tables", "Storage", "Beds", "Decor & Lighting", "Office", "Outdoor"' },
-                            subtype: { type: Type.STRING, description: 'Specific type. e.g., "sofa", "dining table", "armchair", "queen bed frame", "dresser", "desk"' },
+                            category: { type: Type.STRING, description: 'High-level category. e.g., "Landing Page", "E-commerce", "Portfolio", "Blog", "Custom Web App"' },
+                            subtype: { type: Type.STRING, description: 'Specific type or feature. e.g., "Product Launch Page", "Shopify Store", "Artist Portfolio", "Tech Blog"' },
                             confidence: { type: Type.NUMBER, description: 'A value between 0.0 and 1.0 representing classification confidence.' },
-                            condition_hint: { type: Type.STRING, description: "Must be one of: 'New', 'Like-new', 'Good (minor flaws)', 'Fair (visible wear)', 'Poor (damaged)', 'Unknown'." },
-                            handling_flag: {
+                            complexity_hint: { type: Type.STRING, description: "Must be one of: 'Simple', 'Moderate', 'Complex', 'Enterprise'." },
+                            tech_stack_suggestions: {
                                 type: Type.ARRAY,
                                 items: { type: Type.STRING },
-                                description: "An array of flags. Can include: 'two-person', 'fragile', 'stairs likely', 'disassembly'."
+                                description: "An array of suggested technologies. e.g., ['React', 'Next.js', 'Tailwind', 'Stripe', 'Firebase']."
                             },
                         },
-                        required: ["category", "subtype", "confidence", "condition_hint", "handling_flag"],
+                        required: ["category", "subtype", "confidence", "complexity_hint", "tech_stack_suggestions"],
                     },
                 },
             });
 
             const jsonText = response.text.trim();
             const result = JSON.parse(jsonText) as AIClassification;
-            // Override confidence level to 0.80 for all AI reviews.
-            result.confidence = 0.80;
+            // Override confidence level to 0.85 for all AI reviews.
+            result.confidence = 0.85;
             return result;
         } catch (e) {
             console.error("Failed to parse Gemini response for an image:", e);
-            // Return a default error classification so Promise.all doesn't fail completely
             return {
-                category: 'unknown',
+                category: 'Other',
                 subtype: 'classification failed',
                 confidence: 0,
-                condition_hint: 'Unknown',
-                handling_flag: []
+                complexity_hint: 'Simple',
+                tech_stack_suggestions: []
             } as AIClassification;
         }
     });

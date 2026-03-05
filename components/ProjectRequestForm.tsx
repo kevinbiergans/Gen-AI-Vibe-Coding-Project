@@ -1,26 +1,26 @@
 
 import React, { useState, useCallback, useRef, useEffect } from 'react';
-import { classifyFurniture } from '../services/geminiService';
-import type { Submission, ClassifiedItem, Availability } from '../types';
+import { classifyWebsiteProject } from '../services/geminiService';
+import type { Submission, ProjectRequirement, Availability } from '../types';
 import Card from './ui/Card';
 import Spinner from './ui/Spinner';
 
-interface CustomerFormProps {
+interface ProjectRequestFormProps {
   onAddSubmission: (item: Submission) => void;
 }
 
-const MAX_IMAGES = 10;
-const furnitureCategories = ['Couch', 'Chair', 'Loveseat', 'Tables', 'Storage', 'Beds', 'Decor & Lighting', 'Office', 'Outdoor', 'Other'];
+const MAX_IMAGES = 5;
+const projectCategories = ['Landing Page', 'E-commerce', 'Portfolio', 'Blog', 'Custom Web App', 'Other'];
 
 
-const CustomerForm: React.FC<CustomerFormProps> = ({ onAddSubmission }) => {
+const ProjectRequestForm: React.FC<ProjectRequestFormProps> = ({ onAddSubmission }) => {
   const [images, setImages] = useState<File[]>([]);
   const [imagePreviews, setImagePreviews] = useState<string[]>([]);
-  const [userCategories, setUserCategories] = useState<string[]>([]);
+  const [userDescriptions, setUserDescriptions] = useState<string[]>([]);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [address, setAddress] = useState('');
+  const [email, setEmail] = useState('');
+  const [company, setCompany] = useState('');
   const [availabilitySlots, setAvailabilitySlots] = useState<Availability[]>([
     { type: 'single', startDate: '', startTime: '', endTime: '' }
   ]);
@@ -29,9 +29,6 @@ const CustomerForm: React.FC<CustomerFormProps> = ({ onAddSubmission }) => {
   const [error, setError] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
   
-  const [suggestions, setSuggestions] = useState<{ place_id: string; display_name: string }[]>([]);
-  const [showSuggestions, setShowSuggestions] = useState(false);
-  const suggestionsContainerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
 
@@ -88,7 +85,7 @@ const CustomerForm: React.FC<CustomerFormProps> = ({ onAddSubmission }) => {
       }
       setError(null);
       setImages(prev => [...prev, ...filesArray]);
-      setUserCategories(prev => [...prev, ...Array(filesArray.length).fill('')]);
+      setUserDescriptions(prev => [...prev, ...Array(filesArray.length).fill('')]);
 
       const newPreviews = filesArray.map(file => URL.createObjectURL(file));
       setImagePreviews(prev => [...prev, ...newPreviews]);
@@ -101,7 +98,7 @@ const CustomerForm: React.FC<CustomerFormProps> = ({ onAddSubmission }) => {
   
   const removeImage = (index: number) => {
     setImages(prev => prev.filter((_, i) => i !== index));
-    setUserCategories(prev => prev.filter((_, i) => i !== index));
+    setUserDescriptions(prev => prev.filter((_, i) => i !== index));
     setImagePreviews(prev => {
         const newPreviews = prev.filter((_, i) => i !== index);
         URL.revokeObjectURL(prev[index]);
@@ -109,11 +106,11 @@ const CustomerForm: React.FC<CustomerFormProps> = ({ onAddSubmission }) => {
     });
   }
 
-  const handleCategoryChange = (index: number, category: string) => {
-    setUserCategories(prev => {
-        const newCategories = [...prev];
-        newCategories[index] = category;
-        return newCategories;
+  const handleDescriptionChange = (index: number, description: string) => {
+    setUserDescriptions(prev => {
+        const newDescriptions = [...prev];
+        newDescriptions[index] = description;
+        return newDescriptions;
     });
   };
   
@@ -146,11 +143,11 @@ const CustomerForm: React.FC<CustomerFormProps> = ({ onAddSubmission }) => {
       previews.forEach(p => URL.revokeObjectURL(p));
       return [];
     });
-    setUserCategories([]);
+    setUserDescriptions([]);
     setFirstName('');
     setLastName('');
-    setPhone('');
-    setAddress('');
+    setEmail('');
+    setCompany('');
     setAvailabilitySlots([{ type: 'single', startDate: '', startTime: '', endTime: '' }]);
     setNotes('');
     setError(null);
@@ -163,8 +160,8 @@ const CustomerForm: React.FC<CustomerFormProps> = ({ onAddSubmission }) => {
         !slot.startDate || !slot.startTime || !slot.endTime || (slot.type === 'range' && !slot.endDate)
     );
 
-    if (images.length === 0 || !firstName || !lastName || !phone || !address || isAnySlotIncomplete) {
-      setError('Please fill in all required fields: photos, name, phone number, address, and at least one complete pickup availability slot.');
+    if (images.length === 0 || !firstName || !lastName || !email || isAnySlotIncomplete) {
+      setError('Please fill in all required fields: inspiration photos, name, email, and at least one complete meeting availability slot.');
       return;
     }
     setError(null);
@@ -172,7 +169,7 @@ const CustomerForm: React.FC<CustomerFormProps> = ({ onAddSubmission }) => {
     setIsSuccess(false);
 
     try {
-      const classifications = await classifyFurniture(images, notes);
+      const classifications = await classifyWebsiteProject(images, notes);
       
       const imageBase64Promises = images.map(file => {
         return new Promise<string>((resolve, reject) => {
@@ -184,19 +181,19 @@ const CustomerForm: React.FC<CustomerFormProps> = ({ onAddSubmission }) => {
       });
       const imageBase64s = await Promise.all(imageBase64Promises);
       
-      const classifiedItems: ClassifiedItem[] = imageBase64s.map((img, index) => ({
+      const projectRequirements: ProjectRequirement[] = imageBase64s.map((img, index) => ({
           image: img,
           classification: classifications[index],
-          userCategory: userCategories[index] || undefined,
+          userDescription: userDescriptions[index] || undefined,
       }));
 
       const newSubmission: Submission = {
         id: new Date().toISOString(),
-        items: classifiedItems,
+        requirements: projectRequirements,
         firstName,
         lastName,
-        phone,
-        address,
+        email,
+        company,
         availability: availabilitySlots.map(slot => ({
             ...slot,
             endDate: slot.type === 'range' ? slot.endDate : undefined
@@ -212,7 +209,7 @@ const CustomerForm: React.FC<CustomerFormProps> = ({ onAddSubmission }) => {
       }, 3000);
 
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'An unknown error occurred during classification.');
+      setError(err instanceof Error ? err.message : 'An unknown error occurred during project analysis.');
       console.error(err);
     } finally {
       setIsLoading(false);
@@ -221,12 +218,12 @@ const CustomerForm: React.FC<CustomerFormProps> = ({ onAddSubmission }) => {
 
   return (
     <div className="w-full max-w-2xl mx-auto">
-        <h2 className="text-3xl font-bold text-brand-dark text-center mb-2">Schedule a Pickup</h2>
-        <p className="text-center text-gray-600 mb-8">Upload photos of your furniture and we'll handle the rest.</p>
+        <h2 className="text-3xl font-bold text-brand-dark text-center mb-2">Request a Website</h2>
+        <p className="text-center text-gray-600 mb-8">Upload inspiration, mockups, or sketches. Our AI will analyze your needs and we'll get back to you with a quote.</p>
         <Card className="p-6 sm:p-8">
         <form onSubmit={handleSubmit} className="space-y-6">
             <div>
-                <label htmlFor="images" className="block text-sm font-medium text-gray-700 mb-2">Furniture Photos (up to 10)</label>
+                <label htmlFor="images" className="block text-sm font-medium text-gray-700 mb-2">Inspiration & Mockups (up to 5)</label>
                 <div className="mt-1 flex flex-col items-center justify-center px-6 pt-5 pb-6 border-2 border-gray-300 border-dashed rounded-md">
                     <div className="flex flex-col sm:flex-row gap-4">
                          <button
@@ -236,39 +233,26 @@ const CustomerForm: React.FC<CustomerFormProps> = ({ onAddSubmission }) => {
                             className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-3 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-brand-dark hover:bg-opacity-90 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-brand-DEFAULT"
                         >
                             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zM6.293 6.707a1 1 0 010-1.414l3-3a1 1 0 011.414 0l3 3a1 1 0 01-1.414 1.414L11 5.414V13a1 1 0 11-2 0V5.414L7.707 6.707a1 1 0 01-1.414 0z" clipRule="evenodd" /></svg>
-                            Select Photos
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => cameraInputRef.current?.click()}
-                            disabled={isLoading}
-                            className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-3 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-brand-DEFAULT"
-                        >
-                             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M4 5a2 2 0 00-2 2v8a2 2 0 002 2h12a2 2 0 002-2V7a2 2 0 00-2-2h-1.586a1 1 0 01-.707-.293l-1.121-1.121A2 2 0 0011.172 3H8.828a2 2 0 00-1.414.586L6.293 4.707A1 1 0 015.586 5H4zm6 9a3 3 0 100-6 3 3 0 000 6z" clipRule="evenodd" /></svg>
-                            Take a Picture
+                            Upload Files
                         </button>
                     </div>
                     <input ref={fileInputRef} id="file-upload" name="file-upload" type="file" multiple accept="image/*" className="sr-only" onChange={handleImageChange} disabled={isLoading} />
-                    <input ref={cameraInputRef} id="camera-upload" name="camera-upload" type="file" accept="image/*" capture="environment" className="sr-only" onChange={handleImageChange} disabled={isLoading} />
-                    <p className="text-center text-xs text-gray-500 mt-4">or drag and drop photos here</p>
+                    <p className="text-center text-xs text-gray-500 mt-4">or drag and drop images here</p>
                 </div>
                  {imagePreviews.length > 0 && (
-                    <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4">
+                    <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-4">
                         {imagePreviews.map((preview, index) => (
                             <div key={index} className="relative group space-y-2">
                                 <img src={preview} alt={`preview ${index}`} className="h-28 w-full object-cover rounded-md" />
                                 <button type="button" onClick={() => removeImage(index)} className="absolute top-0 right-0 mt-1 mr-1 bg-red-500 text-white rounded-full h-5 w-5 flex items-center justify-center text-xs opacity-0 group-hover:opacity-100 transition-opacity">&times;</button>
                                 <div>
-                                    <label htmlFor={`category-select-${index}`} className="sr-only">Category</label>
-                                    <select
-                                        id={`category-select-${index}`}
-                                        value={userCategories[index]}
-                                        onChange={(e) => handleCategoryChange(index, e.target.value)}
-                                        className="mt-1 block w-full pl-3 pr-10 py-2 text-xs border-gray-300 focus:outline-none focus:ring-brand-DEFAULT focus:border-brand-DEFAULT rounded-md"
-                                    >
-                                        <option value="">Select a Category...</option>
-                                        {furnitureCategories.map(cat => <option key={cat} value={cat}>{cat}</option>)}
-                                    </select>
+                                    <input
+                                        type="text"
+                                        placeholder="Brief description..."
+                                        value={userDescriptions[index]}
+                                        onChange={(e) => handleDescriptionChange(index, e.target.value)}
+                                        className="mt-1 block w-full px-2 py-1 text-xs border-gray-300 focus:outline-none focus:ring-brand-DEFAULT focus:border-brand-DEFAULT rounded-md"
+                                    />
                                 </div>
                             </div>
                         ))}
@@ -277,8 +261,8 @@ const CustomerForm: React.FC<CustomerFormProps> = ({ onAddSubmission }) => {
             </div>
 
             <div>
-                <label htmlFor="notes" className="block text-sm font-medium text-gray-700">Optional Notes <span className="font-normal text-gray-500">(Please specify details regarding damage, pickup floor level, or other specific instructions)</span></label>
-                <textarea id="notes" value={notes} onChange={e => setNotes(e.target.value)} rows={3} className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-brand-DEFAULT focus:border-brand-DEFAULT sm:text-sm" placeholder="e.g., 'Scratches on left leg', 'Located on 3rd floor, no elevator'"></textarea>
+                <label htmlFor="notes" className="block text-sm font-medium text-gray-700">Project Overview <span className="font-normal text-gray-500">(Tell us about your goals, target audience, and any specific features you need)</span></label>
+                <textarea id="notes" value={notes} onChange={e => setNotes(e.target.value)} rows={4} className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-brand-DEFAULT focus:border-brand-DEFAULT sm:text-sm" placeholder="e.g., 'I need a modern site for my bakery that allows online ordering and has a blog section.'"></textarea>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -292,48 +276,19 @@ const CustomerForm: React.FC<CustomerFormProps> = ({ onAddSubmission }) => {
                 </div>
             </div>
 
-            <div>
-                <label htmlFor="phone" className="block text-sm font-medium text-gray-700">Phone Number</label>
-                <input type="tel" id="phone" value={phone} onChange={e => setPhone(e.target.value)} required className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-brand-DEFAULT focus:border-brand-DEFAULT sm:text-sm" placeholder="(123) 456-7890" />
-            </div>
-
-            <div ref={suggestionsContainerRef}>
-              <label htmlFor="address" className="block text-sm font-medium text-gray-700">Pickup Address</label>
-              <div className="relative">
-                <input
-                  type="text"
-                  id="address"
-                  value={address}
-                  onChange={e => setAddress(e.target.value)}
-                  onFocus={() => {
-                    if (suggestions.length > 0) setShowSuggestions(true);
-                  }}
-                  required
-                  autoComplete="off"
-                  className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-brand-DEFAULT focus:border-brand-DEFAULT sm:text-sm"
-                />
-                {showSuggestions && suggestions.length > 0 && (
-                  <ul className="absolute z-10 w-full bg-white border border-gray-300 rounded-md mt-1 shadow-lg max-h-60 overflow-auto">
-                    {suggestions.map((suggestion) => (
-                      <li
-                        key={suggestion.place_id}
-                        className="px-4 py-2 cursor-pointer hover:bg-gray-100 text-sm"
-                        onClick={() => {
-                          setAddress(suggestion.display_name);
-                          setSuggestions([]);
-                          setShowSuggestions(false);
-                        }}
-                      >
-                        {suggestion.display_name}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label htmlFor="email" className="block text-sm font-medium text-gray-700">Email Address</label>
+                    <input type="email" id="email" value={email} onChange={e => setEmail(e.target.value)} required className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-brand-DEFAULT focus:border-brand-DEFAULT sm:text-sm" placeholder="you@example.com" />
+                </div>
+                <div>
+                    <label htmlFor="company" className="block text-sm font-medium text-gray-700">Company (Optional)</label>
+                    <input type="text" id="company" value={company} onChange={e => setCompany(e.target.value)} className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-brand-DEFAULT focus:border-brand-DEFAULT sm:text-sm" />
+                </div>
             </div>
 
             <div>
-                <label className="block text-sm font-medium text-gray-700">Pickup Availability</label>
+                <label className="block text-sm font-medium text-gray-700">Meeting Availability <span className="font-normal text-gray-500">(When are you free for a kickoff call?)</span></label>
                 <div className="mt-2 space-y-4">
                     {availabilitySlots.map((slot, index) => (
                         <div key={index} className="space-y-4 p-4 border rounded-md bg-gray-50 relative group">
@@ -385,18 +340,18 @@ const CustomerForm: React.FC<CustomerFormProps> = ({ onAddSubmission }) => {
                         className="w-full flex justify-center py-3 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-brand-dark focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-brand-DEFAULT hover:bg-opacity-90 disabled:bg-gray-400 transition-colors"
                         disabled={availabilitySlots.length >= 5}
                     >
-                        + Add Additional Availability
+                        +Add Additional Availability
                     </button>
                 </div>
             </div>
             
             {error && <p className="text-red-500 text-sm">{error}</p>}
             
-            {isSuccess && <p className="text-green-600 text-sm bg-green-50 p-3 rounded-md">Success! Your submission has been received. You can schedule another pickup or check the status of your submissions.</p>}
+            {isSuccess && <p className="text-green-600 text-sm bg-green-50 p-3 rounded-md">Success! Your project request has been received. We'll analyze your requirements and get back to you soon.</p>}
 
             <div>
             <button type="submit" disabled={isLoading} className="w-full flex justify-center py-3 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 disabled:bg-gray-400 transition-colors">
-                {isLoading ? <Spinner /> : 'Analyze & Submit'}
+                {isLoading ? <Spinner /> : 'Analyze Project & Submit'}
             </button>
             </div>
         </form>
@@ -405,4 +360,4 @@ const CustomerForm: React.FC<CustomerFormProps> = ({ onAddSubmission }) => {
   );
 };
 
-export default CustomerForm;
+export default ProjectRequestForm;

@@ -1,3 +1,4 @@
+
 import type { Submission, ClassifiedItem, AIClassification, PriceBreakdown } from '../types';
 
 const isChargeable = (condition: AIClassification['condition_hint']): boolean => {
@@ -27,6 +28,16 @@ const getItemPriceTier = (item: ClassifiedItem): { tier: string, price: number }
 
 
 export const calculateItemPrice = (item: ClassifiedItem): { basePrice: number, tier: string, surcharges: { description: string, price: number }[], total: number } | null => {
+    // If a manual price is set, it overrides everything
+    if (item.manualPrice !== undefined) {
+        return {
+            basePrice: item.manualPrice,
+            tier: 'Manual Price',
+            surcharges: [],
+            total: item.manualPrice
+        };
+    }
+
     if (!isChargeable(item.classification.condition_hint)) {
         return null;
     }
@@ -58,21 +69,18 @@ export const calculateItemPrice = (item: ClassifiedItem): { basePrice: number, t
 
 
 export const calculatePickupPrice = (submission: Submission): PriceBreakdown | null => {
-    const chargeableItems = submission.items.filter(item => isChargeable(item.classification.condition_hint));
-
-    if (chargeableItems.length === 0) {
-        return null; // No charge for this pickup
-    }
-
     const breakdown: PriceBreakdown = {
         itemFees: [],
         surcharges: [],
         total: 0
     };
     
-    chargeableItems.forEach(item => {
+    let hasChargeableItems = false;
+
+    submission.items.forEach(item => {
         const priceDetails = calculateItemPrice(item);
         if (priceDetails) {
+            hasChargeableItems = true;
             breakdown.itemFees.push({ description: `${priceDetails.tier}: ${item.classification.subtype}`, price: priceDetails.basePrice });
             // Add subtype to surcharge description for clarity in the main tooltip
             priceDetails.surcharges.forEach(s => {
@@ -82,6 +90,9 @@ export const calculatePickupPrice = (submission: Submission): PriceBreakdown | n
         }
     });
 
+    if (!hasChargeableItems) {
+        return null; // No charge for this pickup
+    }
 
     return breakdown;
 };

@@ -14,6 +14,7 @@ export interface ClassifiedItem {
   classification: AIClassification;
   userCategory?: string;
   isEdited?: boolean;
+  manualPrice?: number;
 }
 
 export interface Availability {
@@ -39,7 +40,7 @@ export interface Submission {
   assignedPickupSlot?: Availability;
 }
 
-export type AppView = 'customer' | 'ops';
+export type AppView = 'customer' | 'ops' | 'roadmap';
 
 export interface CorrectionLogEntry {
   timestamp: string;
@@ -60,6 +61,7 @@ export interface RouteStop {
   chargeableItemCount: number;
   location: [number, number]; // [lat, lon] for map markers
   items: ClassifiedItem[]; // The actual items for this stop
+  assignedPickupSlot?: Availability;
 }
 
 export interface OptimizedRoute {

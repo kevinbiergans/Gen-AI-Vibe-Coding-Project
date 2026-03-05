@@ -4,10 +4,55 @@ import type { AppView, Submission, CorrectionLogEntry, AIClassification, Optimiz
 import CustomerPortal from './components/CustomerPortal';
 import OpsDashboard from './components/OpsDashboard';
 import LoginPage from './components/LoginPage';
+import TransitionRoadmap from './components/TransitionRoadmap';
 import { planRoute } from './services/routeService';
 
 // Mock data with addresses in the South Bend, IN area
-const MOCK_SUBMISSIONS: Submission[] = [];
+const MOCK_SUBMISSIONS: Submission[] = [
+    {
+        id: 'demo-confirmed-1',
+        firstName: 'Sarah',
+        lastName: 'Miller',
+        phone: '(574) 555-0199',
+        address: '1234 N Eddy St, South Bend, IN 46617',
+        status: 'confirmed',
+        notes: 'Third floor apartment, elevator is available. There is a scratch on the back of the sofa.',
+        availability: [
+            { type: 'single', startDate: '2025-12-05', startTime: '09:00', endTime: '12:00' }
+        ],
+        items: [
+            {
+                image: 'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80',
+                classification: {
+                    category: 'Couch',
+                    subtype: 'sofa',
+                    confidence: 0.98,
+                    condition_hint: 'Good (minor flaws)',
+                    handling_flag: ['two-person']
+                },
+                isEdited: false
+            },
+            {
+                image: 'https://images.unsplash.com/photo-1567538096630-e0c55bd6374c?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80',
+                classification: {
+                    category: 'Chair',
+                    subtype: 'armchair',
+                    confidence: 0.92,
+                    condition_hint: 'Like-new',
+                    handling_flag: []
+                },
+                isEdited: false
+            }
+        ],
+        quotedPrice: 135.00,
+        assignedPickupSlot: {
+            type: 'single',
+            startDate: '2025-12-05',
+            startTime: '10:00',
+            endTime: '10:20'
+        }
+    }
+];
 
 
 const Header: React.FC<{
@@ -16,12 +61,13 @@ const Header: React.FC<{
 }> = ({ view, setView }) => {
     const navItemClasses = "cursor-pointer px-3 py-2 rounded-md text-sm font-medium transition-colors";
     const buttonClasses = "bg-blue-600 text-white hover:bg-blue-700";
+    const secondaryClasses = "text-gray-600 hover:bg-gray-100";
 
     return (
          <header className="bg-brand-light border-b-2 border-gray-200 mb-8">
             <nav className="container mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="flex items-center justify-between h-16">
-                    <div className="flex items-center">
+                    <div className="flex items-center cursor-pointer" onClick={() => setView('customer')}>
                         <svg className="h-10 w-10 text-brand-DEFAULT mr-2" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
                            <path fillRule="evenodd" d="M18.333 2H5.667C3.642 2 2 3.59 2 5.556v8.888C2 16.41 3.642 18 5.667 18H7v2.667c0 .586.477 1.053 1.067 1.025l.4-.025H10c.552 0 1-.448 1-1V18h2v2.722c0 .553.448 1 1 1h1.333c.553 0 1-.448 1-1V18h1.333c2.025 0 3.667-1.59 3.667-3.556V5.556C22 3.59 20.358 2 18.333 2zM20 14.444C20 15.3 19.261 16 18.333 16H5.667C4.739 16 4 15.3 4 14.444V10h16v4.444zM4 8V5.556C4 4.7 4.739 4 5.667 4h12.666C19.261 4 20 4.7 20 5.556V8H4z" clipRule="evenodd"/>
                             <text x="8.5" y="13" fill="#FBF9F6" fontSize="3.5" fontFamily="serif" fontWeight="bold" textAnchor="middle">F</text>
@@ -29,12 +75,15 @@ const Header: React.FC<{
                         </svg>
                         <span className="text-brand-DEFAULT text-xl font-bold">Furnish Forward</span>
                     </div>
-                    <div className="flex items-center space-x-4">
-                       <button onClick={() => setView('customer')} className={`${navItemClasses} ${buttonClasses}`}>
+                    <div className="flex items-center space-x-2">
+                       <button onClick={() => setView('customer')} className={`${navItemClasses} ${view === 'customer' ? buttonClasses : secondaryClasses}`}>
                          Customer Portal
                        </button>
-                        <button onClick={() => setView('login')} className={`${navItemClasses} ${buttonClasses}`}>
+                        <button onClick={() => setView('login')} className={`${navItemClasses} ${view === 'ops' ? buttonClasses : secondaryClasses}`}>
                          Operator Login
+                       </button>
+                       <button onClick={() => setView('roadmap')} className={`${navItemClasses} ${view === 'roadmap' ? 'bg-gray-900 text-white' : 'text-gray-500 hover:text-gray-900'}`}>
+                         Roadmap
                        </button>
                     </div>
                 </div>
@@ -90,6 +139,17 @@ const App: React.FC = () => {
                 sub.id === submissionId ? { ...sub, manualPrice: newPrice === null ? undefined : newPrice } : sub
             )
         );
+    };
+
+    const handleUpdateItemPrice = (submissionId: string, itemIndex: number, price: number | null) => {
+        setSubmissions(prev => prev.map(sub => {
+            if (sub.id === submissionId) {
+                const newItems = [...sub.items];
+                newItems[itemIndex] = { ...newItems[itemIndex], manualPrice: price === null ? undefined : price };
+                return { ...sub, items: newItems };
+            }
+            return sub;
+        }));
     };
 
     const handleSendQuote = (submissionId: string, price: number, slot: Availability) => {
@@ -217,6 +277,7 @@ const App: React.FC = () => {
                     inventory={inventory}
                     onCorrect={handleCorrect}
                     onUpdateManualPrice={handleUpdateManualPrice}
+                    onUpdateItemPrice={handleUpdateItemPrice}
                     onToggleRouteDraft={handleToggleRouteDraft}
                     onClearRouteDraft={handleClearRouteDraft}
                     onPlanRoute={handlePlanRoute}
@@ -228,6 +289,8 @@ const App: React.FC = () => {
                     onLogout={handleLogout}
                     onSendQuote={handleSendQuote}
                 />;
+            case 'roadmap':
+                return <TransitionRoadmap />;
             case 'login':
                 return <LoginPage onLoginSuccess={handleLoginSuccess} onBack={() => setView('customer')} />;
             default: {

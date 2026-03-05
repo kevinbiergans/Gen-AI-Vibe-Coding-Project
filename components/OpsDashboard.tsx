@@ -1,29 +1,39 @@
 
 import React, { useState, useEffect } from 'react';
-import type { Submission, ClassifiedItem, AIClassification, CorrectionLogEntry, OptimizedRoute, PriceBreakdown, Availability } from '../types';
+import type { Submission, ProjectRequirement, AIClassification, CorrectionLogEntry, Availability, ProjectDashboardStats } from '../types';
 import Card from './ui/Card';
 import Spinner from './ui/Spinner';
-import { calculatePickupPrice, calculateItemPrice } from '../services/pricingService';
-import RouteMap from './ui/RouteMap';
 
 interface OpsDashboardProps {
   submissions: Submission[];
   corrections: CorrectionLogEntry[];
-  routeDraft: Submission[];
-  optimizedRoute: OptimizedRoute | null;
-  inventory: ClassifiedItem[];
-  isPlanningRoute: boolean;
-  routeError: string | null;
+  activeProjects: Submission[];
+  inventory: ProjectRequirement[];
   onCorrect: (submissionId: string, itemIndex: number, correctedClassification: AIClassification) => void;
   onUpdateManualPrice: (submissionId: string, newPrice: number | null) => void;
-  onToggleRouteDraft: (submissionId: string) => void;
-  onClearRouteDraft: () => void;
-  onPlanRoute: () => void;
-  onCompleteRoute: () => void;
-  onCloseRouteModal: () => void;
+  onUpdateItemPrice: (submissionId: string, itemIndex: number, price: number | null) => void;
+  onToggleProjectDraft: (submissionId: string) => void;
+  onClearProjectDraft: () => void;
+  onCompleteProject: (submissionId: string) => void;
   onLogout: () => void;
   onSendQuote: (submissionId: string, price: number, slot: Availability) => void;
 }
+
+const formatConfirmedTime = (slot: Availability) => {
+    const dateObj = new Date(slot.startDate + 'T00:00:00');
+    const dateStr = dateObj.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+    
+    const formatTime = (timeStr: string) => {
+        if (!timeStr) return '';
+        const [hour, minute] = timeStr.split(':');
+        const h = parseInt(hour, 10);
+        const ampm = h >= 12 ? 'PM' : 'AM';
+        const formattedHour = h % 12 === 0 ? 12 : h % 12;
+        return `${formattedHour}:${minute} ${ampm}`;
+    };
+
+    return `${dateStr} @ ${formatTime(slot.startTime)}`;
+};
 
 const generateTimeOptions = (start: string, end: string) => {
     const options = [];
@@ -56,42 +66,42 @@ const addMinutes = (time: string, minutes: number) => {
     return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
 };
 
-const CorrectionModal: React.FC<{
-    item: ClassifiedItem,
+const RequirementCorrectionModal: React.FC<{
+    requirement: ProjectRequirement,
     onSave: (correctedClassification: AIClassification) => void,
     onCancel: () => void
-}> = ({ item, onSave, onCancel }) => {
-    const [category, setCategory] = React.useState(item.classification.category);
-    const [subtype, setSubtype] = React.useState(item.classification.subtype);
-    const [condition, setCondition] = React.useState(item.classification.condition_hint);
-    const conditionOptions = ['New', 'Like-new', 'Good (minor flaws)', 'Fair (visible wear)', 'Poor (damaged)', 'Unknown'];
+}> = ({ requirement, onSave, onCancel }) => {
+    const [category, setCategory] = React.useState(requirement.classification.category);
+    const [subtype, setSubtype] = React.useState(requirement.classification.subtype);
+    const [complexity, setComplexity] = React.useState(requirement.classification.complexity_hint);
+    const complexityOptions = ['Simple', 'Moderate', 'Complex', 'Enterprise'];
 
     const handleSave = () => {
         onSave({
-            ...item.classification,
+            ...requirement.classification,
             category,
             subtype,
-            condition_hint: condition,
+            complexity_hint: complexity as any,
         });
     };
 
     return (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
             <Card className="w-full max-w-md p-6">
-                <h3 className="text-xl font-bold mb-4 text-brand-dark">Correct Classification</h3>
+                <h3 className="text-xl font-bold mb-4 text-brand-dark">Correct Requirement</h3>
                 <div className="space-y-4">
                     <div>
                         <label className="block text-sm font-medium text-gray-700">Category</label>
                         <input type="text" value={category} onChange={e => setCategory(e.target.value)} className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-brand-DEFAULT focus:border-brand-DEFAULT sm:text-sm" />
                     </div>
                     <div>
-                        <label className="block text-sm font-medium text-gray-700">Subtype</label>
+                        <label className="block text-sm font-medium text-gray-700">Subtype/Feature</label>
                         <input type="text" value={subtype} onChange={e => setSubtype(e.target.value)} className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-brand-DEFAULT focus:border-brand-DEFAULT sm:text-sm" />
                     </div>
                     <div>
-                        <label className="block text-sm font-medium text-gray-700">Condition</label>
-                        <select value={condition} onChange={e => setCondition(e.target.value as AIClassification['condition_hint'])} className="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-brand-DEFAULT focus:border-brand-DEFAULT sm:text-sm rounded-md">
-                            {conditionOptions.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+                        <label className="block text-sm font-medium text-gray-700">Complexity</label>
+                        <select value={complexity} onChange={e => setComplexity(e.target.value as any)} className="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-brand-DEFAULT focus:border-brand-DEFAULT sm:text-sm rounded-md">
+                            {complexityOptions.map(opt => <option key={opt} value={opt}>{opt}</option>)}
                         </select>
                     </div>
                 </div>
@@ -104,13 +114,13 @@ const CorrectionModal: React.FC<{
     );
 };
 
-const QuoteModal: React.FC<{
+const ProjectQuoteModal: React.FC<{
     submission: Submission,
-    onSend: (price: number, slot: Availability) => void,
+    onSend: (hours: number, slot: Availability) => void,
     onCancel: () => void
 }> = ({ submission, onSend, onCancel }) => {
-    const priceBreakdown = calculatePickupPrice(submission);
-    const displayPrice = submission.manualPrice ?? priceBreakdown?.total ?? 0;
+    const totalEstimatedHours = submission.requirements.reduce((acc, req) => acc + (req.estimatedHours || 0), 0);
+    const [manualHours, setManualHours] = useState<string>(String(totalEstimatedHours));
     
     const [selectedSlot, setSelectedSlot] = useState<Availability | null>(submission.availability[0] || null);
     const [refinedDate, setRefinedDate] = useState<string>('');
@@ -129,10 +139,9 @@ const QuoteModal: React.FC<{
                 type: 'single',
                 startDate: refinedDate,
                 startTime: refinedTime,
-                // Set end time to 20 minutes after start time to denote the specific arrival window
-                endTime: addMinutes(refinedTime, 20)
+                endTime: addMinutes(refinedTime, 60) // 1 hour kickoff meeting
             };
-            onSend(displayPrice, finalSlot);
+            onSend(parseFloat(manualHours) || totalEstimatedHours, finalSlot);
         }
     };
 
@@ -161,21 +170,25 @@ const QuoteModal: React.FC<{
     return (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
             <Card className="w-full max-w-lg p-6 max-h-[90vh] overflow-y-auto">
-                <h3 className="text-xl font-bold mb-4 text-brand-dark">Send Quote & Schedule Pickup</h3>
+                <h3 className="text-xl font-bold mb-4 text-brand-dark">Send Quote & Schedule Kickoff</h3>
                 <div className="space-y-4">
                     <div>
-                        <p className="text-sm font-medium text-gray-700">Customer: <span className="font-normal">{submission.firstName} {submission.lastName}</span></p>
-                        <p className="text-sm font-medium text-gray-700">Phone: <span className="font-normal">{submission.phone}</span></p>
-                        <p className="text-sm font-medium text-gray-700">Address: <span className="font-normal">{submission.address}</span></p>
+                        <p className="text-sm font-medium text-gray-700">Client: <span className="font-normal">{submission.firstName} {submission.lastName}</span></p>
+                        <p className="text-sm font-medium text-gray-700">Email: <span className="font-normal">{submission.email}</span></p>
+                        <p className="text-sm font-medium text-gray-700">Company: <span className="font-normal">{submission.company || 'N/A'}</span></p>
                     </div>
                     <div className="p-3 bg-gray-50 rounded-md">
-                        <p className="text-sm font-medium text-gray-700">Final Quoted Price:</p>
-                        <p className="text-2xl font-bold text-orange-600">${displayPrice.toFixed(2)}</p>
-                        {submission.manualPrice !== undefined && <span className="text-xs text-gray-500">(Manual price override)</span>}
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Total Estimated Hours:</label>
+                        <input 
+                            type="number" 
+                            value={manualHours} 
+                            onChange={e => setManualHours(e.target.value)}
+                            className="text-2xl font-bold text-orange-600 bg-transparent border-b border-orange-200 focus:outline-none w-full"
+                        />
                     </div>
                     
                     <div className="border-t pt-4">
-                        <label className="block text-sm font-medium text-gray-700 mb-2">1. Select Customer Availability Window</label>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">1. Select Kickoff Availability Window</label>
                         <div className="space-y-2 max-h-32 overflow-y-auto border p-2 rounded-md mb-4">
                             {submission.availability.map((avail, index) => (
                                 <div key={index} className="flex items-center">
@@ -197,10 +210,10 @@ const QuoteModal: React.FC<{
 
                     {selectedSlot && (
                         <div className="border-t pt-4 bg-blue-50 -mx-6 px-6 pb-4">
-                            <h4 className="text-sm font-bold text-brand-dark mb-3 mt-2">2. Finalize Pickup Time</h4>
+                            <h4 className="text-sm font-bold text-brand-dark mb-3 mt-2">2. Finalize Kickoff Time</h4>
                             <div className="grid grid-cols-2 gap-4">
                                 <div>
-                                    <label className="block text-xs font-semibold text-gray-600 mb-1">Pickup Date</label>
+                                    <label className="block text-xs font-semibold text-gray-600 mb-1">Meeting Date</label>
                                     <input 
                                         type="date" 
                                         value={refinedDate}
@@ -212,7 +225,7 @@ const QuoteModal: React.FC<{
                                     />
                                 </div>
                                 <div>
-                                    <label className="block text-xs font-semibold text-gray-600 mb-1">Pickup Time</label>
+                                    <label className="block text-xs font-semibold text-gray-600 mb-1">Meeting Time</label>
                                     <select 
                                         value={refinedTime} 
                                         onChange={(e) => setRefinedTime(e.target.value)}
@@ -222,7 +235,6 @@ const QuoteModal: React.FC<{
                                             <option key={opt.value} value={opt.value}>{opt.label}</option>
                                         ))}
                                     </select>
-                                    <p className="text-xs text-gray-500 mt-1">10-min increments</p>
                                 </div>
                             </div>
                         </div>
@@ -309,6 +321,11 @@ const RouteResultModal: React.FC<{ route: OptimizedRoute; onClose: () => void; o
                                                 <p className="text-sm text-gray-600 pl-5">{addressLine1}</p>
                                                 {addressLine2 && <p className="text-sm text-gray-600 pl-5">{addressLine2}</p>}
                                                 <p className="text-sm text-gray-600 pl-5">{stop.phone}</p>
+                                                {stop.assignedPickupSlot && (
+                                                    <p className="text-sm font-bold text-green-700 pl-5 mt-1">
+                                                        Pickup: {formatConfirmedTime(stop.assignedPickupSlot)}
+                                                    </p>
+                                                )}
                                                 <div className="text-xs text-gray-500 pl-5 mt-1 flex items-center gap-2">
                                                     {stop.freeItemCount > 0 && (
                                                         <span className="bg-teal-100 text-teal-800 px-2 py-0.5 rounded-full font-medium">
@@ -453,8 +470,12 @@ const SubmissionCard: React.FC<{
     onItemEdit: (sub: Submission, itemIndex: number) => void,
     onToggleRouteDraft: (subId: string) => void,
     onQuote: (sub: Submission) => void,
+    onUpdateItemPrice: (subId: string, itemIndex: number, price: number | null) => void;
 }> = (props) => {
-    const { submission, isRouteDraft, onPriceEditStart, onPriceEditSave, onPriceEditCancel, isEditingPrice, editingPriceValue, setEditingPriceValue, onImageClick, onItemEdit, onToggleRouteDraft, onQuote } = props;
+    const { submission, isRouteDraft, onPriceEditStart, onPriceEditSave, onPriceEditCancel, isEditingPrice, editingPriceValue, setEditingPriceValue, onImageClick, onItemEdit, onToggleRouteDraft, onQuote, onUpdateItemPrice } = props;
+
+    const [editingItemPriceIndex, setEditingItemPriceIndex] = useState<number | null>(null);
+    const [editingItemPriceValue, setEditingItemPriceValue] = useState<string>('');
 
     const priceBreakdown = calculatePickupPrice(submission);
     const effectivePriceBreakdown = priceBreakdown || { itemFees: [], surcharges: [], total: 0 };
@@ -480,20 +501,15 @@ const SubmissionCard: React.FC<{
         return ['Fair (visible wear)', 'Poor (damaged)', 'Unknown'].includes(condition);
     };
 
-    const formatConfirmedTime = (slot: Availability) => {
-        const dateObj = new Date(slot.startDate + 'T00:00:00');
-        const dateStr = dateObj.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-        
-        const formatTime = (timeStr: string) => {
-            if (!timeStr) return '';
-            const [hour, minute] = timeStr.split(':');
-            const h = parseInt(hour, 10);
-            const ampm = h >= 12 ? 'PM' : 'AM';
-            const formattedHour = h % 12 === 0 ? 12 : h % 12;
-            return `${formattedHour}:${minute} ${ampm}`;
-        };
-
-        return `${dateStr} @ ${formatTime(slot.startTime)}`;
+    const handleItemPriceSave = (index: number) => {
+        const val = parseFloat(editingItemPriceValue);
+        if (!isNaN(val) && val >= 0) {
+            onUpdateItemPrice(submission.id, index, val);
+        } else if (editingItemPriceValue.trim() === '') {
+             onUpdateItemPrice(submission.id, index, null);
+        }
+        setEditingItemPriceIndex(null);
+        setEditingItemPriceValue('');
     };
 
     const renderFooter = () => {
@@ -571,26 +587,57 @@ const SubmissionCard: React.FC<{
                 {submission.notes && <p className="text-sm mt-2 text-gray-500 italic">Notes: "{submission.notes}"</p>}
             </div>
             <div className="p-4 flex-grow space-y-4">
-                {submission.items.map((item, index) => (
-                    <div key={index} className="flex gap-3">
-                        <img src={item.image} alt={`Item ${index + 1}`} className="h-24 w-24 object-contain rounded-md bg-white border flex-shrink-0 cursor-pointer" onClick={() => onImageClick(item.image)} />
-                        <div className="flex-1">
-                            <div className="flex justify-between items-start">
-                                <div>
-                                    <h4 className="text-md font-bold text-brand-dark capitalize leading-tight flex items-center gap-2">{item.classification.category}: <span className="font-normal">{item.classification.subtype}</span> {item.isEdited && <span className="text-xs bg-purple-100 text-purple-800 font-semibold px-2 py-0.5 rounded-full">Edited</span>}</h4>
+                {submission.items.map((item, index) => {
+                     const itemPriceDetails = calculateItemPrice(item);
+                     return (
+                        <div key={index} className="flex gap-3">
+                            <img src={item.image} alt={`Item ${index + 1}`} className="h-24 w-24 object-contain rounded-md bg-white border flex-shrink-0 cursor-pointer" onClick={() => onImageClick(item.image)} />
+                            <div className="flex-1">
+                                <div className="flex justify-between items-start">
+                                    <div>
+                                        <h4 className="text-md font-bold text-brand-dark capitalize leading-tight flex items-center gap-2">{item.classification.category}: <span className="font-normal">{item.classification.subtype}</span> {item.isEdited && <span className="text-xs bg-purple-100 text-purple-800 font-semibold px-2 py-0.5 rounded-full">Edited</span>}</h4>
+                                    </div>
+                                    <p className={`font-bold text-md ${getConfidenceColor(item.classification.confidence)}`}>{(item.classification.confidence * 100).toFixed(0)}%</p>
                                 </div>
-                                <p className={`font-bold text-md ${getConfidenceColor(item.classification.confidence)}`}>{(item.classification.confidence * 100).toFixed(0)}%</p>
-                            </div>
-                            {item.userCategory && (<p className="text-xs text-gray-600 font-semibold mt-1">Customer classified as: <span className="font-bold text-brand-dark">{item.userCategory}</span></p>)}
-                            <div className="mt-2 flex flex-wrap items-center gap-2">
-                                <span className={`text-xs font-semibold px-2.5 py-0.5 rounded ${getConditionBadgeColor(item.classification.condition_hint)}`}>{item.classification.condition_hint}</span>
-                                {isChargeable(item.classification.condition_hint) ? (<span className="text-xs font-semibold px-2.5 py-0.5 rounded bg-orange-100 text-orange-800">Chargeable</span>) : (<span className="text-xs font-semibold px-2.5 py-0.5 rounded bg-teal-100 text-teal-800">Free Pickup</span>)}
-                                {item.classification.handling_flag.map(flag => (<span key={flag} className="text-xs bg-gray-200 text-gray-800 px-2 py-1 rounded-full">{flag}</span>))}
-                                {submission.status !== 'completed' && <button onClick={() => onItemEdit(submission, index)} className="text-xs text-blue-600 hover:underline font-semibold ml-auto">Edit</button>}
+                                {item.userCategory && (<p className="text-xs text-gray-600 font-semibold mt-1">Customer classified as: <span className="font-bold text-brand-dark">{item.userCategory}</span></p>)}
+                                <div className="mt-2 flex flex-wrap items-center gap-2">
+                                    <span className={`text-xs font-semibold px-2.5 py-0.5 rounded ${getConditionBadgeColor(item.classification.condition_hint)}`}>{item.classification.condition_hint}</span>
+                                    {isChargeable(item.classification.condition_hint) ? (<span className="text-xs font-semibold px-2.5 py-0.5 rounded bg-orange-100 text-orange-800">Chargeable</span>) : (<span className="text-xs font-semibold px-2.5 py-0.5 rounded bg-teal-100 text-teal-800">Free Pickup</span>)}
+                                    {item.classification.handling_flag.map(flag => (<span key={flag} className="text-xs bg-gray-200 text-gray-800 px-2 py-1 rounded-full">{flag}</span>))}
+                                    
+                                    {/* Editable Item Price Badge */}
+                                    {submission.status !== 'completed' && (
+                                        <div className="ml-auto flex items-center gap-2">
+                                            {editingItemPriceIndex === index ? (
+                                                <input 
+                                                    type="text" 
+                                                    inputMode="decimal"
+                                                    value={editingItemPriceValue} 
+                                                    onChange={(e) => setEditingItemPriceValue(e.target.value)} 
+                                                    onBlur={() => handleItemPriceSave(index)} 
+                                                    onKeyDown={(e) => { if (e.key === 'Enter') handleItemPriceSave(index); if (e.key === 'Escape') setEditingItemPriceIndex(null); }} 
+                                                    className="w-16 text-right text-xs font-bold text-orange-600 bg-white border border-brand-DEFAULT rounded px-1 py-0.5" 
+                                                    autoFocus 
+                                                    placeholder="Price"
+                                                />
+                                            ) : (
+                                                <button 
+                                                    onClick={() => { setEditingItemPriceIndex(index); setEditingItemPriceValue(itemPriceDetails ? itemPriceDetails.total.toFixed(2) : '0.00'); }} 
+                                                    className={`text-xs font-bold px-2 py-1 rounded border transition-colors ${item.manualPrice !== undefined ? 'bg-orange-100 text-orange-800 border-orange-200 hover:bg-orange-200' : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100'}`}
+                                                    title="Click to edit item price"
+                                                >
+                                                    {itemPriceDetails ? `$${itemPriceDetails.total.toFixed(2)}` : '$0.00'}
+                                                    {item.manualPrice !== undefined && <span className="ml-1 text-[10px] text-orange-600">✎</span>}
+                                                </button>
+                                            )}
+                                            <button onClick={() => onItemEdit(submission, index)} className="text-xs text-blue-600 hover:underline font-semibold">Edit Info</button>
+                                        </div>
+                                    )}
+                                </div>
                             </div>
                         </div>
-                    </div>
-                ))}
+                    );
+                })}
             </div>
             <div className="p-4 mt-auto border-t">
                 {renderFooter()}
@@ -601,7 +648,7 @@ const SubmissionCard: React.FC<{
 
 
 const OpsDashboard: React.FC<OpsDashboardProps> = (props) => {
-    const { submissions, corrections, routeDraft, optimizedRoute, inventory, isPlanningRoute, routeError, onCorrect, onUpdateManualPrice, onToggleRouteDraft, onClearRouteDraft, onPlanRoute, onCompleteRoute, onCloseRouteModal, onLogout, onSendQuote } = props;
+    const { submissions, corrections, routeDraft, optimizedRoute, inventory, isPlanningRoute, routeError, onCorrect, onUpdateManualPrice, onUpdateItemPrice, onToggleRouteDraft, onClearRouteDraft, onPlanRoute, onCompleteRoute, onCloseRouteModal, onLogout, onSendQuote } = props;
     
     const [activeTab, setActiveTab] = useState<StatusTab>('pending_review');
     const [selectedImage, setSelectedImage] = useState<string | null>(null);
@@ -721,7 +768,7 @@ const OpsDashboard: React.FC<OpsDashboardProps> = (props) => {
                         <div className="xl:col-span-2">
                              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                                  {tabSubmissions[activeTab].map(submission => (
-                                    <SubmissionCard key={submission.id} submission={submission} isRouteDraft={routeDraft.some(d => d.id === submission.id)} onPriceEditStart={(sub) => { setEditingPriceId(sub.id); setEditingPriceValue(String((sub.manualPrice ?? calculatePickupPrice(sub)?.total ?? 0).toFixed(2))); }} onPriceEditSave={handleSavePrice} onPriceEditCancel={() => setEditingPriceId(null)} isEditingPrice={editingPriceId === submission.id} editingPriceValue={editingPriceValue} setEditingPriceValue={setEditingPriceValue} onImageClick={setSelectedImage} onItemEdit={(sub, index) => setEditingItem({ submissionId: sub.id, itemIndex: index, item: sub.items[index] })} onToggleRouteDraft={onToggleRouteDraft} onQuote={setQuotingSubmission} />
+                                    <SubmissionCard key={submission.id} submission={submission} isRouteDraft={routeDraft.some(d => d.id === submission.id)} onPriceEditStart={(sub) => { setEditingPriceId(sub.id); setEditingPriceValue(String((sub.manualPrice ?? calculatePickupPrice(sub)?.total ?? 0).toFixed(2))); }} onPriceEditSave={handleSavePrice} onPriceEditCancel={() => setEditingPriceId(null)} isEditingPrice={editingPriceId === submission.id} editingPriceValue={editingPriceValue} setEditingPriceValue={setEditingPriceValue} onImageClick={setSelectedImage} onItemEdit={(sub, index) => setEditingItem({ submissionId: sub.id, itemIndex: index, item: sub.items[index] })} onToggleRouteDraft={onToggleRouteDraft} onQuote={setQuotingSubmission} onUpdateItemPrice={onUpdateItemPrice} />
                                  ))}
                             </div>
                         </div>
@@ -732,7 +779,7 @@ const OpsDashboard: React.FC<OpsDashboardProps> = (props) => {
                 ) : (
                      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
                          {tabSubmissions[activeTab].map(submission => (
-                            <SubmissionCard key={submission.id} submission={submission} isRouteDraft={routeDraft.some(d => d.id === submission.id)} onPriceEditStart={(sub) => { setEditingPriceId(sub.id); setEditingPriceValue(String((sub.manualPrice ?? calculatePickupPrice(sub)?.total ?? 0).toFixed(2))); }} onPriceEditSave={handleSavePrice} onPriceEditCancel={() => setEditingPriceId(null)} isEditingPrice={editingPriceId === submission.id} editingPriceValue={editingPriceValue} setEditingPriceValue={setEditingPriceValue} onImageClick={setSelectedImage} onItemEdit={(sub, index) => setEditingItem({ submissionId: sub.id, itemIndex: index, item: sub.items[index] })} onToggleRouteDraft={onToggleRouteDraft} onQuote={setQuotingSubmission} />
+                            <SubmissionCard key={submission.id} submission={submission} isRouteDraft={routeDraft.some(d => d.id === submission.id)} onPriceEditStart={(sub) => { setEditingPriceId(sub.id); setEditingPriceValue(String((sub.manualPrice ?? calculatePickupPrice(sub)?.total ?? 0).toFixed(2))); }} onPriceEditSave={handleSavePrice} onPriceEditCancel={() => setEditingPriceId(null)} isEditingPrice={editingPriceId === submission.id} editingPriceValue={editingPriceValue} setEditingPriceValue={setEditingPriceValue} onImageClick={setSelectedImage} onItemEdit={(sub, index) => setEditingItem({ submissionId: sub.id, itemIndex: index, item: sub.items[index] })} onToggleRouteDraft={onToggleRouteDraft} onQuote={setQuotingSubmission} onUpdateItemPrice={onUpdateItemPrice} />
                          ))}
                     </div>
                 )}

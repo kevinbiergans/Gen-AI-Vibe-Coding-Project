@@ -133,6 +133,7 @@ export const planRoute = async (draft: Submission[], startLocation: { lat: numbe
             chargeableItemCount,
             location: stopData.location,
             items: submission.items,
+            assignedPickupSlot: submission.assignedPickupSlot,
         };
     });
 
